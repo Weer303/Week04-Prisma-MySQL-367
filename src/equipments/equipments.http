@@ -1,105 +1,107 @@
 @baseUrl = http://localhost:3000/v1/equipments
 
-### เส้นทางปกติ (Valid Cases)
+### 1. แสดงรายการอุปกรณ์ทั้งหมด (ควรได้ 200 และเห็น 10 รายการตั้งต้น)
+GET {{baseUrl}}?page=1&limit=5
 
-### 1. ดึงข้อมูลอุปกรณ์ทั้งหมด (พร้อม Query & Pagination)
-GET {{baseUrl}}?type=camera&status=available&page=1&limit=10
+### 2. ค้นหาอุปกรณ์จากชื่อ (ควรได้ 200)
+GET {{baseUrl}}/search?q=Camera
 
-### 2. ค้นหาอุปกรณ์ตามชื่อ
-GET {{baseUrl}}/search?q=Canon
-
-### 3. ดึงข้อมูลอุปกรณ์รายตัวตาม ID
-GET {{baseUrl}}/1
-
-### 4. สร้างอุปกรณ์ใหม่ถูกต้อง (201 Created)
+### 3. เพิ่มอุปกรณ์ใหม่ที่มี stock > 0 (ควรได้ 201 พร้อม id, assetCode, stock และ pricePerDay เป็นตัวเลข)
+# @name createAvailableEq
 POST {{baseUrl}}
 Content-Type: application/json
 
 {
-  "name": "Sony A7 IV",
+  "name": "Sony Alpha A7 IV",
+  "type": "camera",
+  "status": "available",
+  "pricePerDay": 1200,
+  "year": 2568,
+  "assetCode": "EQ-CAM-901",
+  "stock": 2
+}
+
+### 4. เพิ่มอุปกรณ์ซ้ำด้วย assetCode เดิม (เกณฑ์ข้อ 7.2: ต้องได้ 409 และมี field: "assetCode")
+POST {{baseUrl}}
+Content-Type: application/json
+
+{
+  "name": "Sony Alpha A7 IV Duplicate",
+  "type": "camera",
+  "status": "available",
+  "pricePerDay": 1200,
+  "year": 2568,
+  "assetCode": "EQ-CAM-901",
+  "stock": 1
+}
+
+### 5. เพิ่มอุปกรณ์ที่ stock = 0 เพื่อใช้เทสการยืม (ควรได้ 201)
+# @name createZeroStockEq
+POST {{baseUrl}}
+Content-Type: application/json
+
+{
+  "name": "DJI Mavic 3 Pro (Out of Stock)",
   "type": "camera",
   "status": "available",
   "pricePerDay": 1500,
-  "year": 2566
+  "year": 2568,
+  "assetCode": "EQ-CAM-902",
+  "stock": 0
 }
 
-### 5. แก้ไขข้อมูลอุปกรณ์บางส่วนถูกต้อง (PATCH)
-PATCH {{baseUrl}}/1
+### 6. เทสยืมอุปกรณ์ที่ stock เป็น 0 (เกณฑ์ข้อ 7.2: ต้องได้ 400 พร้อมข้อความเหตุผล)
+PATCH {{baseUrl}}/{{createZeroStockEq.response.body.$.id}}
 Content-Type: application/json
 
 {
-  "status": "borrowed",
-  "pricePerDay": 1200
+  "status": "borrowed"
 }
 
-### 6. ลบข้อมูลอุปกรณ์ตาม ID (DELETE -> 204)
-DELETE {{baseUrl}}/4
-
-
-### เคสส่งข้อมูลผิด (Invalid Cases >= 6 กรณี)
-
-### ผิด 1: PATCH ด้วย body ว่าง {}
-PATCH {{baseUrl}}/1
-Content-Type: application/json
-
-{}
-
-### ผิด 2: ส่งฟิลด์เกิน / ส่ง id มาใน PATCH body
-PATCH {{baseUrl}}/1
+### 7. เทสยืมอุปกรณ์ที่มี stock > 0 (ควรได้ 200, status เปลี่ยนเป็น borrowed และ stock ลดลง 1)
+PATCH {{baseUrl}}/{{createAvailableEq.response.body.$.id}}
 Content-Type: application/json
 
 {
-  "id": 50,
-  "status": "available"
+  "status": "borrowed"
 }
 
-### ผิด 3: status เป็น 'repair' แต่ pricePerDay ไม่เป็น 0
+### 8. เทส Validate รูปแบบผิด เช่น pricePerDay ติดลบ หรือ status=repair แต่ราคาไม่ใช่ 0 (ต้องได้ 400)
 POST {{baseUrl}}
 Content-Type: application/json
 
 {
-  "name": "Broken Lens",
-  "type": "camera",
+  "name": "Broken Sensor",
+  "type": "sensor",
   "status": "repair",
   "pricePerDay": 500,
-  "year": 2564
+  "year": 2568,
+  "assetCode": "EQ-SEN-903",
+  "stock": 1
 }
 
-### ผิด 4: year นอกช่วงที่กำหนด (2500 ไม่อยู่ในช่วง 2550..2569)
-POST {{baseUrl}}
+### 9. เทส id ที่รูปแบบผิด (ต้องได้ 400)
+GET {{baseUrl}}/abc
+
+### 10. เทสไม่พบรายการ GET / PATCH / DELETE ด้วย id ที่ไม่มีอยู่ (ต้องได้ 404 ทั้งหมด)
+GET {{baseUrl}}/999999
+
+###
+PATCH {{baseUrl}}/999999
 Content-Type: application/json
 
 {
-  "name": "Old Projector",
-  "type": "projector",
-  "status": "available",
-  "pricePerDay": 800,
-  "year": 2500
+  "stock": 5
 }
 
-### ผิด 5: pricePerDay เกินช่วง (6000 เกิน 5000)
-POST {{baseUrl}}
-Content-Type: application/json
+###
+DELETE {{baseUrl}}/999999
 
-{
-  "name": "Cinema Camera",
-  "type": "camera",
-  "status": "available",
-  "pricePerDay": 6000,
-  "year": 2566
-}
+### 11. เทสการคงอยู่ของข้อมูล (ให้ลองกด Ctrl+C หยุดเซิร์ฟเวอร์ แล้ว npm run start:dev ใหม่ ค่อยกดยิงข้อนี้ -> ต้องได้ 200)
+GET {{baseUrl}}/{{createAvailableEq.response.body.$.id}}
 
-### ผิด 6: type ไม่อยู่ในรายการที่กำหนด
-POST {{baseUrl}}
-Content-Type: application/json
+### 12. ลบรายการทดสอบออก (ควรได้ 204 และถ้า GET ซ้ำต้องได้ 404)
+DELETE {{baseUrl}}/{{createAvailableEq.response.body.$.id}}
 
-{
-  "name": "Drone X1",
-  "type": "drone",
-  "status": "available",
-  "pricePerDay": 1000,
-  "year": 2566
-}
-
-### ผิด 7: Route Parameter id ไม่ใช่ตัวเลข (ParseIntPipe)
-GET {{baseUrl}}/not-a-number
+###
+DELETE {{baseUrl}}/{{createZeroStockEq.response.body.$.id}}
